@@ -1,0 +1,1776 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generator Surat Pernyataan PSI - Partai Super Tbk.</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- html2pdf.js versi stabil untuk Save as PDF A4 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <style>
+        :root {
+            --print-offset-x: 0mm;
+            --print-offset-y: 0mm;
+            --print-scale: 1;
+            --preview-zoom: 1;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+            margin: 0;
+            padding: 0;
+        }
+
+        .font-brand {
+            font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+        }
+
+        /* Kanvas Area Pratinjau di Layar */
+        .preview-stage {
+            width: 100%;
+            min-height: 82vh;
+            background-color: #cbd5e1;
+            background-image: radial-gradient(#94a3b8 1px, transparent 1px);
+            background-size: 16px 16px;
+            border-radius: 1rem;
+            border: 1px solid #94a3b8;
+            overflow: auto;
+            padding: 24px 16px 48px 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .zoom-container {
+            transform: scale(var(--preview-zoom));
+            transform-origin: top center;
+            transition: transform 0.12s ease-out;
+        }
+
+        /* Simulasi Kertas Fisik A4 (210mm x 297mm) */
+        .a4-page {
+            width: 210mm;
+            height: 297mm;
+            min-height: 297mm;
+            padding: 16mm 20mm 16mm 20mm;
+            background: #ffffff;
+            color: #000000;
+            box-shadow: 0 20px 30px -10px rgba(15, 23, 42, 0.25);
+            position: relative;
+            overflow: hidden;
+            margin: 0 auto;
+        }
+
+        /* Kontainer Isi Surat yang Dapat Digeser / Ditarik untuk Kalibrasi Print */
+        .doc-printable-content {
+            width: 100%;
+            height: 100%;
+            transform: translate(var(--print-offset-x), var(--print-offset-y)) scale(var(--print-scale));
+            transform-origin: top center;
+            position: relative;
+            z-index: 10;
+        }
+
+        /* Indikator Interaktif Mode Tarik/Geser */
+        .drag-enabled .a4-page {
+            outline: 2px solid #dc2626;
+        }
+
+        .drag-enabled .doc-printable-content {
+            cursor: grab;
+        }
+
+        .drag-enabled .doc-printable-content:active {
+            cursor: grabbing;
+            user-select: none;
+        }
+
+        /* Garis Bantu Margin & Titik Tengah A4 (Hanya Tampil di Layar) */
+        .calibration-guides {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 20;
+        }
+
+        .guide-margin-10 {
+            position: absolute;
+            top: 10mm;
+            right: 10mm;
+            bottom: 10mm;
+            left: 10mm;
+            border: 1px dotted rgba(220, 38, 38, 0.45);
+        }
+
+        .guide-margin-16 {
+            position: absolute;
+            top: 16mm;
+            right: 20mm;
+            bottom: 16mm;
+            left: 20mm;
+            border: 1px dashed rgba(37, 99, 235, 0.45);
+        }
+
+        .guide-center-v {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 50%;
+            border-left: 1px dashed rgba(16, 185, 129, 0.7);
+        }
+
+        .guide-center-h {
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: 50%;
+            border-top: 1px dashed rgba(16, 185, 129, 0.7);
+        }
+
+        /* Garis Isian Identitas Rapi */
+        .fill-line {
+            display: inline-block;
+            width: 100%;
+            min-height: 1.35rem;
+            border-bottom: 1px dotted #1e293b;
+            padding-bottom: 1px;
+            font-weight: 600;
+            color: #000000;
+            line-height: 1.35;
+        }
+
+        .fill-line.is-blank {
+            color: transparent !important;
+            user-select: none;
+        }
+
+        .inline-fill {
+            display: inline-block;
+            min-width: 140px;
+            border-bottom: 1px dotted #1e293b;
+            padding: 0 4px 1px 4px;
+            font-weight: 600;
+            text-align: center;
+        }
+
+        .inline-fill.is-blank {
+            color: transparent !important;
+        }
+
+        /* Editable Kop pada Kertas */
+        [contenteditable="true"]:hover {
+            background-color: rgba(254, 226, 226, 0.45);
+            border-radius: 4px;
+        }
+
+        [contenteditable="true"]:focus {
+            outline: 1.5px dashed #dc2626;
+            background-color: rgba(254, 242, 242, 0.8);
+            border-radius: 4px;
+        }
+
+        /* =========================================================
+           ATURAN KHUSUS PRINT / CETAK KE PRINTER FISIK
+           ========================================================= */
+        @media print {
+            @page {
+                size: A4 portrait;
+                margin: 0;
+            }
+
+            html, body {
+                width: 210mm;
+                height: auto;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+            }
+
+            .no-print,
+            .calibration-guides {
+                display: none !important;
+            }
+
+            .main-layout {
+                display: block !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                max-width: none !important;
+                width: 100% !important;
+            }
+
+            .preview-section,
+            .preview-stage,
+            .zoom-container {
+                display: block !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                border: none !important;
+                border-radius: 0 !important;
+                background: #ffffff !important;
+                overflow: visible !important;
+                transform: none !important;
+                min-height: auto !important;
+            }
+
+            .a4-page {
+                width: 210mm !important;
+                height: 297mm !important;
+                min-height: 297mm !important;
+                margin: 0 !important;
+                padding: 16mm 20mm 16mm 20mm !important;
+                box-shadow: none !important;
+                outline: none !important;
+                border: none !important;
+                page-break-after: always;
+                break-after: page;
+            }
+
+            .a4-page:last-child {
+                page-break-after: auto;
+                break-after: auto;
+            }
+
+            .doc-printable-content {
+                transform: translate(var(--print-offset-x), var(--print-offset-y)) scale(var(--print-scale)) !important;
+                transform-origin: top center !important;
+            }
+
+            .a4-page.hidden-on-print {
+                display: none !important;
+            }
+
+            .a4-page.force-show-print {
+                display: block !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- =====================================================================
+         HEADER NAVIGASI UTAMA (DISEMBUNYIKAN SAAT PRINT)
+         ===================================================================== -->
+    <header class="no-print bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+            <!-- Brand & Logo -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center p-1 shrink-0">
+                    <svg viewBox="0 0 220 185" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M92 14 C62 14, 44 36, 48 64 C49 71, 52 78, 56 84 C43 79, 32 70, 26 59 C30 82, 46 98, 68 102 L92 128 C110 107, 134 91, 162 81 L106 58 C95 62, 82 62, 76 55 C70 48, 74 34, 88 31 C91 30, 95 30, 98 31 C93 26, 91 20, 92 14 Z" fill="#FF000D"/>
+                        <polygon points="94,72 108,71 113,89" fill="#FFFFFF"/>
+                        <path d="M144 94 C112 112, 85 139, 69 175 L103 175 L114 148 L167 161 L176 175 L205 175 L193 128 C201 138, 206 150, 209 163 L218 163 C214 143, 205 126, 192 114 Z" fill="#0B0B0B"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="font-brand font-extrabold text-slate-900 text-sm sm:text-base leading-tight">
+                        Generator Surat PSI <span class="text-red-600">Partai Super Tbk.</span>
+                    </h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">Formulir Resmi Pengurus &amp; Anggota • Kalibrasi Print &amp; Save PDF A4</p>
+                </div>
+            </div>
+
+            <!-- Tombol Aksi Utama -->
+            <div class="flex items-center gap-2">
+                <button type="button" id="btnSavePdf" onclick="exportToPDF()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-xs sm:text-sm font-semibold shadow-xs transition cursor-pointer">
+                    <i data-lucide="file-down" class="w-4 h-4"></i>
+                    <span>Save as PDF</span>
+                </button>
+                <button type="button" onclick="printActiveDoc()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 active:bg-red-800 text-white text-xs sm:text-sm font-semibold shadow-xs transition cursor-pointer">
+                    <i data-lucide="printer" class="w-4 h-4"></i>
+                    <span>Cetak Surat</span>
+                </button>
+                <button type="button" onclick="printAllDocs()" class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold shadow-xs transition cursor-pointer" title="Cetak Surat Pengurus & Anggota sekaligus (2 halaman A4)">
+                    <i data-lucide="files" class="w-4 h-4"></i>
+                    <span>Cetak 2 Surat</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- =====================================================================
+         KONTEN UTAMA (SIDEBAR KIRI + PRATINJAU A4 KANAN)
+         ===================================================================== -->
+    <main class="main-layout flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- SIDEBAR PANEL KONTROL (KIRI) -->
+        <aside class="no-print lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-5 lg:sticky lg:top-20 max-h-[calc(100vh-6rem)] overflow-y-auto">
+
+            <!-- 1. PILIH JENIS SURAT -->
+            <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                    1. Pilih Jenis Formulir Surat
+                </label>
+                <div class="grid grid-cols-2 gap-1.5 p-1.5 bg-slate-100 rounded-xl">
+                    <button type="button" id="tabBtnPengurus" onclick="switchDocument('pengurus')" class="py-2 px-2.5 rounded-lg text-xs font-bold bg-red-600 text-white shadow-xs transition cursor-pointer">
+                        Pengurus PSI
+                    </button>
+                    <button type="button" id="tabBtnAnggota" onclick="switchDocument('anggota')" class="py-2 px-2.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                        Anggota PSI
+                    </button>
+                    <button type="button" id="tabBtnPengurusGmn" onclick="switchDocument('pengurus_gmn')" class="py-2 px-2.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                        Pengurus GMN
+                    </button>
+                    <button type="button" id="tabBtnAnggotaGmn" onclick="switchDocument('anggota_gmn')" class="py-2 px-2.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                        Anggota GMN
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. EDIT KOP SURAT SEKRETARIAT -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between gap-1">
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                        <i data-lucide="building-2" class="w-3.5 h-3.5 text-red-600"></i>
+                        2. Kop Surat Sekretariat
+                    </span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="resetKopDefault()" class="text-[11px] font-semibold text-red-600 hover:underline cursor-pointer">
+                            Reset PSI
+                        </button>
+                        <span class="text-slate-300">|</span>
+                        <button type="button" onclick="resetKopGmnDefault()" class="text-[11px] font-semibold text-slate-700 hover:text-red-600 hover:underline cursor-pointer">
+                            Reset GMN
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nama Organisasi / Partai (Kop Atas)</label>
+                    <input type="text" id="in_kop_organisasi" value="PARTAI SOLIDARITAS INDONESIA (PSI)" oninput="updateKopFromInput()" class="w-full px-3 py-1.5 text-xs font-bold bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500">
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nama Tingkatan / Dewan Pimpinan</label>
+                    <input type="text" id="in_kop_struktur" value="DPD PSI KOTA BOGOR" oninput="updateKopFromInput()" class="w-full px-3 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500">
+                </div>
+                <!-- Pilihan Tingkat Kepengurusan PSI (Khusus Surat Pengurus PSI) -->
+                <div id="boxTingkatPengurus">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Tingkat Kepengurusan PSI</label>
+                    <select id="in_tingkat" onchange="updateDocumentData()" class="w-full px-3 py-2 text-xs font-medium bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500">
+                        <option value="Dewan Pimpinan Daerah (DPD) Kota Bogor">Dewan Pimpinan Daerah (DPD) Kota Bogor</option>
+                        <option value="Dewan Pimpinan Cabang (DPC)">Dewan Pimpinan Cabang (DPC)</option>
+                        <option value="Dewan Pimpinan Ranting (DPRt)">Dewan Pimpinan Ranting (DPRt)</option>
+                        <option value="Dewan Pimpinan Wilayah (DPW)">Dewan Pimpinan Wilayah (DPW)</option>
+                        <option value="Dewan Pimpinan Pusat (DPP)">Dewan Pimpinan Pusat (DPP)</option>
+                    </select>
+                </div>
+
+                <!-- Pilihan Tingkat Kepengurusan GMN (Khusus Surat Pengurus GMN) -->
+                <div id="boxTingkatPengurusGmn" class="hidden">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Tingkat Kepengurusan GMN</label>
+                    <select id="in_tingkat_gmn" onchange="updateDocumentData()" class="w-full px-3 py-2 text-xs font-medium bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500">
+                        <option value="Dewan Pimpinan Daerah (DPD) GMN Kota Bogor">Dewan Pimpinan Daerah (DPD) GMN Kota Bogor</option>
+                        <option value="Dewan Pimpinan Cabang (DPC) GMN">Dewan Pimpinan Cabang (DPC) GMN</option>
+                        <option value="Dewan Pimpinan Wilayah (DPW) GMN">Dewan Pimpinan Wilayah (DPW) GMN</option>
+                        <option value="Dewan Pimpinan Pusat (DPP) GMN">Dewan Pimpinan Pusat (DPP) GMN</option>
+                    </select>
+                </div>
+
+                <!-- Opsi Meterai Tambahan (Khusus Anggota GMN) -->
+                <div id="boxMeteraiAnggotaGmn" class="hidden flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                    <span class="text-xs font-semibold text-slate-700">Tampilkan Kotak Meterai Rp10.000</span>
+                    <input type="checkbox" id="toggleMeteraiGmn" onchange="toggleGmnMemberMeterai()" class="w-4 h-4 accent-red-600 cursor-pointer">
+                </div>
+                <p class="text-[10px] text-slate-500">Tip: Teks kop surat juga bisa diklik dan diedit langsung di atas kertas A4.</p>
+            </div>
+
+            <!-- 3. MODE BLANKO KOSONG -->
+            <div class="flex items-center justify-between bg-red-50/70 border border-red-200/80 rounded-xl px-3.5 py-2.5">
+                <div>
+                    <p class="text-xs font-bold text-slate-900">Mode Blanko Kosong</p>
+                    <p class="text-[11px] text-slate-600">Cetak garis kosong untuk tulis tangan</p>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" id="toggleBlankMode" onchange="toggleBlankState()" class="sr-only peer">
+                    <div class="w-10 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-red-600"></div>
+                </label>
+            </div>
+
+            <!-- 4. DATA IDENTITAS PEMOHON -->
+            <div id="identityFormGroup" class="space-y-3 transition-opacity duration-200">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-500">3. Identitas Pemohon</span>
+                    <button type="button" onclick="clearIdentityFields()" class="text-[11px] font-semibold text-slate-500 hover:text-red-600 cursor-pointer">
+                        Kosongkan Isian
+                    </button>
+                </div>
+
+                <!-- Pilihan Tingkat Kepengurusan (Khusus Surat Pengurus) -->
+                <div id="boxTingkatPengurus">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Tingkat Kepengurusan PSI</label>
+                    <select id="in_tingkat" onchange="updateDocumentData()" class="w-full px-3 py-2 text-xs font-medium bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500">
+                        <option value="Dewan Pimpinan Daerah (DPD) Kota Bogor">Dewan Pimpinan Daerah (DPD) Kota Bogor</option>
+                        <option value="Dewan Pimpinan Cabang (DPC)">Dewan Pimpinan Cabang (DPC)</option>
+                        <option value="Dewan Pimpinan Ranting (DPRt)">Dewan Pimpinan Ranting (DPRt)</option>
+                        <option value="Dewan Pimpinan Wilayah (DPW)">Dewan Pimpinan Wilayah (DPW)</option>
+                        <option value="Dewan Pimpinan Pusat (DPP)">Dewan Pimpinan Pusat (DPP)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Lengkap (Sesuai KTP)</label>
+                    <input type="text" id="in_nama" placeholder="Contoh: Budi Santoso, S.H." oninput="updateDocumentData()" class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor Induk KTP (NIK)</label>
+                    <input type="text" id="in_nik" maxlength="16" placeholder="16 Digit NIK KTP" oninput="updateDocumentData()" class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Tempat / Tanggal Lahir</label>
+                    <input type="text" id="in_ttl" placeholder="Contoh: Bogor, 17 Agustus 1992" oninput="updateDocumentData()" class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Pekerjaan</label>
+                    <input type="text" id="in_pekerjaan" placeholder="Contoh: Wiraswasta / Karyawan Swasta" oninput="updateDocumentData()" class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Alamat (Berdasarkan KTP)</label>
+                    <textarea id="in_alamat_ktp" rows="2" placeholder="Jl. Merdeka No. 12, RT 01/RW 02, Kel. Menteng, Kec. Bogor Barat, Kota Bogor" oninput="updateDocumentData()" class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500"></textarea>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block text-xs font-semibold text-slate-700">Alamat (Tempat Tinggal Sekarang)</label>
+                        <button type="button" onclick="copyKtpToDomisili()" class="text-[11px] font-semibold text-red-600 hover:underline cursor-pointer">
+                            Sama dengan KTP
+                        </button>
+                    </div>
+                    <textarea id="in_alamat_domisili" rows="2" placeholder="Isi alamat domisili saat ini..." oninput="updateDocumentData()" class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500"></textarea>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Dibuat di (Kota)</label>
+                        <input type="text" id="in_kota" value="Kota Bogor" oninput="updateDocumentData()" class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Pada Tanggal</label>
+                        <input type="text" id="in_tanggal" placeholder="05 Desember 2026" oninput="updateDocumentData()" class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500">
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- AREA PRATINJAU & KALIBRASI CETAK A4 (KANAN) -->
+        <section class="preview-section lg:col-span-8 flex flex-col items-center w-full">
+
+            <!-- TOOLBAR KALIBRASI PREVIEW PRINT & ZOOM -->
+            <div class="no-print w-full bg-white border border-slate-200 rounded-2xl shadow-xs p-3.5 mb-4 space-y-3">
+                <!-- Baris 1: Toggle Tarik/Geser, Garis Bantu, & Zoom Layar -->
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" id="btnToggleDrag" onclick="toggleDragCalibration()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-red-600 text-white shadow-xs transition cursor-pointer">
+                            <i data-lucide="move" class="w-3.5 h-3.5"></i>
+                            <span>Mode Tarik/Geser Isi: AKTIF</span>
+                        </button>
+                        <button type="button" id="btnToggleGuides" onclick="toggleGuides()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition cursor-pointer">
+                            <i data-lucide="grid" class="w-3.5 h-3.5"></i>
+                            <span>Garis Bantu A4</span>
+                        </button>
+                    </div>
+
+                    <!-- Kontrol Zoom Tampilan Layar -->
+                    <div class="flex items-center gap-1.5 bg-slate-100 px-2 py-1 rounded-xl">
+                        <span class="text-[11px] font-semibold text-slate-500 pl-1">Zoom Layar:</span>
+                        <button type="button" onclick="changePreviewZoom(-0.1)" class="w-6 h-6 rounded-lg bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center shadow-xs cursor-pointer" title="Perkecil Tampilan">
+                            <i data-lucide="minus" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <span id="zoomPercentText" class="text-xs font-bold text-slate-800 w-11 text-center">100%</span>
+                        <button type="button" onclick="changePreviewZoom(0.1)" class="w-6 h-6 rounded-lg bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center shadow-xs cursor-pointer" title="Perbesar Tampilan">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button type="button" onclick="fitToScreenWidth()" class="px-2 py-0.5 rounded-lg bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 shadow-xs cursor-pointer" title="Pas Lebar Layar">
+                            Fit
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Baris 2: Pengaturan Presisi Offset X, Offset Y, dan Skala Cetak -->
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center text-xs">
+                    <!-- Offset X -->
+                    <div class="sm:col-span-4 bg-slate-50 rounded-xl p-2 border border-slate-200">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="font-semibold text-slate-600">Geser Horizontal (X):</span>
+                            <span id="valOffsetX" class="font-bold text-red-600">0.0 mm</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="nudgeCalibration(-0.5, 0)" class="px-2 py-0.5 rounded bg-white border border-slate-300 hover:bg-slate-100 font-bold cursor-pointer" title="Geser Kiri 0.5mm">&larr;</button>
+                            <input type="range" id="sliderOffsetX" min="-25" max="25" step="0.5" value="0" oninput="applyCalibration(parseFloat(this.value), null, null)" class="w-full accent-red-600 cursor-pointer">
+                            <button type="button" onclick="nudgeCalibration(0.5, 0)" class="px-2 py-0.5 rounded bg-white border border-slate-300 hover:bg-slate-100 font-bold cursor-pointer" title="Geser Kanan 0.5mm">&rarr;</button>
+                        </div>
+                    </div>
+
+                    <!-- Offset Y -->
+                    <div class="sm:col-span-4 bg-slate-50 rounded-xl p-2 border border-slate-200">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="font-semibold text-slate-600">Geser Vertikal (Y):</span>
+                            <span id="valOffsetY" class="font-bold text-red-600">0.0 mm</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="nudgeCalibration(0, -0.5)" class="px-2 py-0.5 rounded bg-white border border-slate-300 hover:bg-slate-100 font-bold cursor-pointer" title="Geser Atas 0.5mm">&uarr;</button>
+                            <input type="range" id="sliderOffsetY" min="-25" max="25" step="0.5" value="0" oninput="applyCalibration(null, parseFloat(this.value), null)" class="w-full accent-red-600 cursor-pointer">
+                            <button type="button" onclick="nudgeCalibration(0, 0.5)" class="px-2 py-0.5 rounded bg-white border border-slate-300 hover:bg-slate-100 font-bold cursor-pointer" title="Geser Bawah 0.5mm">&darr;</button>
+                        </div>
+                    </div>
+
+                    <!-- Skala Cetak & Reset -->
+                    <div class="sm:col-span-4 bg-slate-50 rounded-xl p-2 border border-slate-200">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="font-semibold text-slate-600">Skala Cetak: <strong id="valPrintScale" class="text-slate-900">100%</strong></span>
+                            <button type="button" onclick="resetCalibration()" class="text-[11px] font-bold text-red-600 hover:underline cursor-pointer">
+                                Reset Posisi
+                            </button>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <input type="range" id="sliderPrintScale" min="90" max="105" step="1" value="100" oninput="applyCalibration(null, null, parseFloat(this.value)/100)" class="w-full accent-slate-800 cursor-pointer">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Baris 3: Petunjuk Interaksi -->
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                    <span id="dragInstructionText">
+                        💡 <strong>Klik &amp; tarik (drag)</strong> langsung teks di atas kertas A4 untuk menggeser posisi cetak agar presisi dengan printer Anda.
+                    </span>
+                    <span id="activeDocLabel" class="font-bold text-red-600">Pratinjau: Surat Pernyataan Pengurus</span>
+                </div>
+            </div>
+
+            <!-- KANVAS KERTAS A4 -->
+            <div id="previewStage" class="preview-stage drag-enabled">
+                <div id="zoomContainer" class="zoom-container">
+
+                    <!-- ===============================================================
+                         DOKUMEN 1: SURAT PERNYATAAN KESEDIAAN MENJADI PENGURUS PSI
+                         =============================================================== -->
+                    <article id="doc-pengurus" class="a4-page">
+                        <!-- Garis Bantu Kalibrasi (Otomatis hilang saat print / export PDF) -->
+                        <div class="calibration-guides" aria-hidden="true">
+                            <div class="guide-margin-10" title="Batas Aman Printer 10mm"></div>
+                            <div class="guide-margin-16" title="Batas Margin Standar"></div>
+                            <div class="guide-center-v" title="Garis Tengah Vertikal"></div>
+                            <div class="guide-center-h" title="Garis Tengah Horizontal"></div>
+                        </div>
+
+                        <!-- Kontainer Isi yang Bisa Digeser -->
+                        <div class="doc-printable-content">
+                            <!-- KOP SURAT RESMI -->
+                            <header class="pb-3 mb-5 border-b-[3px] border-black relative">
+                                <div class="flex items-center gap-4">
+                                    <!-- Logo Gajah PSI Vektor SVG -->
+                                    <div class="w-[74px] shrink-0 flex flex-col items-center text-center select-none">
+                                        <svg viewBox="0 0 220 185" class="w-full h-auto" xmlns="http://www.w3.org/2000/svg">
+                                            <!-- Kepala Gajah Merah dengan Belalai Terangkat -->
+                                            <path d="M92 14 C62 14, 44 36, 48 64 C49 71, 52 78, 56 84 C43 79, 32 70, 26 59 C30 82, 46 98, 68 102 L92 128 C110 107, 134 91, 162 81 L106 58 C95 62, 82 62, 76 55 C70 48, 74 34, 88 31 C91 30, 95 30, 98 31 C93 26, 91 20, 92 14 Z" fill="#FF000D"/>
+                                            <!-- Mata Putih -->
+                                            <polygon points="94,72 108,71 113,89" fill="#FFFFFF"/>
+                                            <!-- Badan Gajah Hitam Melangkah -->
+                                            <path d="M144 94 C112 112, 85 139, 69 175 L103 175 L114 148 L167 161 L176 175 L205 175 L193 128 C201 138, 206 150, 209 163 L218 163 C214 143, 205 126, 192 114 Z" fill="#0B0B0B"/>
+                                        </svg>
+                                        <div class="font-brand font-black text-[19px] leading-none tracking-tight text-black mt-0.5">PSI</div>
+                                        <div class="font-brand font-bold text-[7.5px] leading-tight text-black mt-0.5">Partai Super Tbk.</div>
+                                    </div>
+
+                                    <!-- Teks Identitas Sekretariat -->
+                                    <div class="flex-1 text-left">
+                                        <div contenteditable="true" data-kop="organisasi" oninput="syncKopFromPage(this)" class="kop-organisasi font-brand font-extrabold text-[15px] tracking-wide uppercase text-black leading-tight">
+                                            PARTAI SOLIDARITAS INDONESIA (PSI)
+                                        </div>
+                                        <div contenteditable="true" data-kop="struktur" oninput="syncKopFromPage(this)" class="kop-struktur font-brand font-extrabold text-[14px] uppercase text-red-600 leading-snug mt-0.5">
+                                            DPD PSI KOTA BOGOR
+                                        </div>
+                                        <div contenteditable="true" data-kop="alamat" oninput="syncKopFromPage(this)" class="kop-alamat text-[10.5px] text-slate-900 leading-[1.4] mt-1">
+                                            Alamat: Komplek Ruko Permata Yasmin, Jl. Brigjen Saptadji Hadiprawira No. 10–11, RT 23/RW 08, Cilendek Barat, Bogor Barat, Kota Bogor, Jawa Barat 16112
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="w-full border-b border-black mt-2.5"></div>
+                            </header>
+
+                            <!-- JUDUL SURAT -->
+                            <div class="text-center mb-5">
+                                <h2 class="font-brand font-extrabold text-[15px] uppercase tracking-wide underline underline-offset-4 text-black">
+                                    SURAT PERNYATAAN KESEDIAAN MENJADI PENGURUS
+                                </h2>
+                                <p class="font-brand font-bold text-[12.5px] uppercase tracking-wide text-black mt-1">
+                                    PARTAI SOLIDARITAS INDONESIA (PSI)
+                                </p>
+                            </div>
+
+                            <!-- PEMBUKA & TABEL IDENTITAS -->
+                            <div class="text-[12px] leading-[1.55] text-black space-y-3">
+                                <p>Yang bertanda tangan di bawah ini:</p>
+
+                                <table class="w-full border-collapse text-[12px]">
+                                    <tbody>
+                                        <tr>
+                                            <td class="w-[185px] py-1 align-top">Nama Lengkap</td>
+                                            <td class="w-[14px] py-1 align-top">:</td>
+                                            <td class="py-1 align-top"><span class="fill-line val-nama"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1 align-top">Nomor Induk KTP (NIK)</td>
+                                            <td class="py-1 align-top">:</td>
+                                            <td class="py-1 align-top"><span class="fill-line val-nik"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1 align-top">Tempat / Tanggal Lahir</td>
+                                            <td class="py-1 align-top">:</td>
+                                            <td class="py-1 align-top"><span class="fill-line val-ttl"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1 align-top">Pekerjaan</td>
+                                            <td class="py-1 align-top">:</td>
+                                            <td class="py-1 align-top"><span class="fill-line val-pekerjaan"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1 align-top">Alamat (Berdasarkan KTP)</td>
+                                            <td class="py-1 align-top">:</td>
+                                            <td class="py-1 align-top"><span class="fill-line val-alamat-ktp"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1 align-top">Alamat (Tempat Tinggal)</td>
+                                            <td class="py-1 align-top">:</td>
+                                            <td class="py-1 align-top"><span class="fill-line val-alamat-domisili"></span></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+
+                                <!-- ISI PERNYATAAN PENGURUS -->
+                                <p class="pt-1">Dengan penuh kesadaran dan tanggung jawab, menyatakan bahwa saya:</p>
+
+                                <ol class="list-decimal pl-5 space-y-1.5 text-justify">
+                                    <li>
+                                        Benar bersedia dan terdaftar sebagai pengurus <strong>PARTAI SOLIDARITAS INDONESIA (PSI)</strong> pada tingkat <strong class="val-tingkat">Dewan Pimpinan Daerah (DPD) Kota Bogor</strong> serta sanggup mematuhi Anggaran Dasar (AD), Anggaran Rumah Tangga (ART), dan seluruh peraturan organisasi Partai Solidaritas Indonesia.
+                                    </li>
+                                    <li>
+                                        Tidak sedang menjabat sebagai pengurus maupun terdaftar sebagai anggota partai politik lain di seluruh wilayah Negara Kesatuan Republik Indonesia.
+                                    </li>
+                                    <li>
+                                        Apabila di kemudian hari pernyataan ini terbukti tidak benar atau saya melanggar ketentuan tersebut di atas, maka saya bersedia menerima sanksi berupa:
+                                        <ol class="list-[upper-alpha] pl-5 mt-1 space-y-1">
+                                            <li>Gugur dan diberhentikan secara tidak hormat dari kepengurusan <strong>PARTAI SOLIDARITAS INDONESIA (PSI)</strong>;</li>
+                                            <li>Dituntut secara hukum sesuai dengan ketentuan peraturan perundang-undangan yang berlaku di Negara Kesatuan Republik Indonesia.</li>
+                                        </ol>
+                                    </li>
+                                </ol>
+
+                                <!-- PENUTUP -->
+                                <p class="text-justify pt-1">
+                                    Demikian surat pernyataan ini saya buat dengan sebenar-benarnya, dalam keadaan sehat jasmani dan rohani, serta tanpa ada paksaan maupun tekanan dari pihak mana pun, untuk dapat dipergunakan sebagaimana mestinya.
+                                </p>
+
+                                <!-- AREA TANDA TANGAN & METERAI -->
+                                <div class="pt-4 flex justify-end">
+                                    <div class="w-[255px] text-[12px]">
+                                        <table class="w-full mb-1">
+                                            <tr>
+                                                <td class="w-[82px]">Dibuat di</td>
+                                                <td class="w-[10px]">:</td>
+                                                <td><span class="inline-fill w-full text-left val-kota">Kota Bogor</span></td>
+                                            </tr>
+                                            <tr>
+                                                <td class="pt-1">Pada tanggal</td>
+                                                <td class="pt-1">:</td>
+                                                <td class="pt-1"><span class="inline-fill w-full text-left val-tanggal"></span></td>
+                                            </tr>
+                                        </table>
+
+                                        <p class="mt-2 text-center font-medium">Yang membuat pernyataan,</p>
+
+                                        <!-- Kotak Meterai Rp10.000 -->
+                                        <div class="my-3 flex items-center justify-center">
+                                            <div class="w-[84px] h-[52px] border border-dashed border-slate-500 flex flex-col items-center justify-center text-[8.5px] text-slate-600 leading-tight text-center px-1">
+                                                <span>Meterai</span>
+                                                <span class="font-bold">Rp10.000</span>
+                                                <span class="text-[7px]">(Tanda Tangan)</span>
+                                            </div>
+                                        </div>
+
+                                        <div class="text-center mt-2">
+                                            <div class="border-b border-black pb-0.5 font-bold uppercase min-h-[1.3rem] val-nama-ttd"></div>
+                                            <div class="text-[10.5px] text-slate-700 mt-0.5">( Nama Lengkap &amp; Tanda Tangan )</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+
+                    <!-- ===============================================================
+                         DOKUMEN 2: SURAT PERNYATAAN BERSEDIA MENJADI ANGGOTA PSI
+                         =============================================================== -->
+                    <article id="doc-anggota" class="a4-page hidden mt-6">
+                        <!-- Garis Bantu Kalibrasi (Otomatis hilang saat print / export PDF) -->
+                        <div class="calibration-guides" aria-hidden="true">
+                            <div class="guide-margin-10" title="Batas Aman Printer 10mm"></div>
+                            <div class="guide-margin-16" title="Batas Margin Standar"></div>
+                            <div class="guide-center-v" title="Garis Tengah Vertikal"></div>
+                            <div class="guide-center-h" title="Garis Tengah Horizontal"></div>
+                        </div>
+
+                        <!-- Kontainer Isi yang Bisa Digeser -->
+                        <div class="doc-printable-content">
+                            <!-- KOP SURAT RESMI -->
+                            <header class="pb-3 mb-6 border-b-[3px] border-black relative">
+                                <div class="flex items-center gap-4">
+                                    <!-- Logo Gajah PSI Vektor SVG -->
+                                    <div class="w-[74px] shrink-0 flex flex-col items-center text-center select-none">
+                                        <svg viewBox="0 0 220 185" class="w-full h-auto" xmlns="http://www.w3.org/2000/svg">
+                                            <path d="M92 14 C62 14, 44 36, 48 64 C49 71, 52 78, 56 84 C43 79, 32 70, 26 59 C30 82, 46 98, 68 102 L92 128 C110 107, 134 91, 162 81 L106 58 C95 62, 82 62, 76 55 C70 48, 74 34, 88 31 C91 30, 95 30, 98 31 C93 26, 91 20, 92 14 Z" fill="#FF000D"/>
+                                            <polygon points="94,72 108,71 113,89" fill="#FFFFFF"/>
+                                            <path d="M144 94 C112 112, 85 139, 69 175 L103 175 L114 148 L167 161 L176 175 L205 175 L193 128 C201 138, 206 150, 209 163 L218 163 C214 143, 205 126, 192 114 Z" fill="#0B0B0B"/>
+                                        </svg>
+                                        <div class="font-brand font-black text-[19px] leading-none tracking-tight text-black mt-0.5">PSI</div>
+                                        <div class="font-brand font-bold text-[7.5px] leading-tight text-black mt-0.5">Partai Super Tbk.</div>
+                                    </div>
+
+                                    <!-- Teks Identitas Sekretariat -->
+                                    <div class="flex-1 text-left">
+                                        <div contenteditable="true" data-kop="organisasi" oninput="syncKopFromPage(this)" class="kop-organisasi font-brand font-extrabold text-[15px] tracking-wide uppercase text-black leading-tight">
+                                            PARTAI SOLIDARITAS INDONESIA (PSI)
+                                        </div>
+                                        <div contenteditable="true" data-kop="struktur" oninput="syncKopFromPage(this)" class="kop-struktur font-brand font-extrabold text-[14px] uppercase text-red-600 leading-snug mt-0.5">
+                                            DPD PSI KOTA BOGOR
+                                        </div>
+                                        <div contenteditable="true" data-kop="alamat" oninput="syncKopFromPage(this)" class="kop-alamat text-[10.5px] text-slate-900 leading-[1.4] mt-1">
+                                            Alamat: Komplek Ruko Permata Yasmin, Jl. Brigjen Saptadji Hadiprawira No. 10–11, RT 23/RW 08, Cilendek Barat, Bogor Barat, Kota Bogor, Jawa Barat 16112
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="w-full border-b border-black mt-2.5"></div>
+                            </header>
+
+                            <!-- JUDUL SURAT -->
+                            <div class="text-center mb-6">
+                                <h2 class="font-brand font-extrabold text-[15px] uppercase tracking-wide underline underline-offset-4 text-black">
+                                    SURAT PERNYATAAN BERSEDIA MENJADI ANGGOTA
+                                </h2>
+                                <p class="font-brand font-bold text-[12.5px] uppercase tracking-wide text-black mt-1">
+                                    PARTAI SOLIDARITAS INDONESIA (PSI)
+                                </p>
+                            </div>
+
+                            <!-- PEMBUKA & TABEL IDENTITAS -->
+                            <div class="text-[12.5px] leading-[1.65] text-black space-y-4">
+                                <p>Yang bertanda tangan di bawah ini:</p>
+
+                                <table class="w-full border-collapse text-[12.5px]">
+                                    <tbody>
+                                        <tr>
+                                            <td class="w-[190px] py-1.5 align-top">Nama Lengkap</td>
+                                            <td class="w-[14px] py-1.5 align-top">:</td>
+                                            <td class="py-1.5 align-top"><span class="fill-line val-nama"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1.5 align-top">Nomor Induk KTP (NIK)</td>
+                                            <td class="py-1.5 align-top">:</td>
+                                            <td class="py-1.5 align-top"><span class="fill-line val-nik"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1.5 align-top">Tempat / Tanggal Lahir</td>
+                                            <td class="py-1.5 align-top">:</td>
+                                            <td class="py-1.5 align-top"><span class="fill-line val-ttl"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1.5 align-top">Pekerjaan</td>
+                                            <td class="py-1.5 align-top">:</td>
+                                            <td class="py-1.5 align-top"><span class="fill-line val-pekerjaan"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1.5 align-top">Alamat (Berdasarkan KTP)</td>
+                                            <td class="py-1.5 align-top">:</td>
+                                            <td class="py-1.5 align-top"><span class="fill-line val-alamat-ktp"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1.5 align-top">Alamat (Tempat Tinggal)</td>
+                                            <td class="py-1.5 align-top">:</td>
+                                            <td class="py-1.5 align-top"><span class="fill-line val-alamat-domisili"></span></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+
+                                <!-- ISI PERNYATAAN ANGGOTA -->
+                                <div class="space-y-3 pt-2 text-justify">
+                                    <p class="indent-8">
+                                        Dengan ini menyatakan dengan sesungguhnya bahwa saya <strong>BENAR BERSEDIA</strong> menjadi anggota <strong>PARTAI SOLIDARITAS INDONESIA (PSI)</strong>, serta tidak merangkap keanggotaan dengan partai politik lain di seluruh wilayah Negara Kesatuan Republik Indonesia.
+                                    </p>
+                                    <p class="indent-8">
+                                        Saya berkomitmen untuk menjunjung tinggi nilai-nilai solidaritas, integritas, kebhinekaan, serta mematuhi Anggaran Dasar (AD), Anggaran Rumah Tangga (ART), dan seluruh peraturan organisasi Partai Solidaritas Indonesia.
+                                    </p>
+                                    <p class="indent-8">
+                                        Demikian surat pernyataan ini saya buat dengan sebenar-benarnya dan dalam keadaan sadar, tanpa ada paksaan maupun tekanan dari pihak mana pun, untuk dipergunakan sebagaimana mestinya.
+                                    </p>
+                                </div>
+
+                                <!-- AREA TANDA TANGAN ANGGOTA -->
+                                <div class="pt-6 flex justify-end">
+                                    <div class="w-[255px] text-[12.5px]">
+                                        <table class="w-full mb-1">
+                                            <tr>
+                                                <td class="w-[86px]">Dibuat di</td>
+                                                <td class="w-[10px]">:</td>
+                                                <td><span class="inline-fill w-full text-left val-kota">Kota Bogor</span></td>
+                                            </tr>
+                                            <tr>
+                                                <td class="pt-1">Pada tanggal</td>
+                                                <td class="pt-1">:</td>
+                                                <td class="pt-1"><span class="inline-fill w-full text-left val-tanggal"></span></td>
+                                            </tr>
+                                        </table>
+
+                                        <p class="mt-3 text-center font-medium">Yang menyatakan,</p>
+
+                                        <div class="h-[68px]"></div>
+
+                                        <div class="text-center">
+                                            <div class="border-b border-black pb-0.5 font-bold uppercase min-h-[1.35rem] val-nama-ttd"></div>
+                                            <div class="text-[11px] text-slate-700 mt-0.5">( Nama Lengkap &amp; Tanda Tangan )</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+
+                    <!-- ===============================================================
+                         DOKUMEN 3: SURAT PERNYATAAN BERSEDIA MENJADI PENGURUS GMN
+                         =============================================================== -->
+                    <article id="doc-pengurus-gmn" class="a4-page hidden mt-6">
+                        <!-- Garis Bantu Kalibrasi (Otomatis hilang saat print / export PDF) -->
+                        <div class="calibration-guides" aria-hidden="true">
+                            <div class="guide-margin-10" title="Batas Aman Printer 10mm"></div>
+                            <div class="guide-margin-16" title="Batas Margin Standar"></div>
+                            <div class="guide-center-v" title="Garis Tengah Vertikal"></div>
+                            <div class="guide-center-h" title="Garis Tengah Horizontal"></div>
+                        </div>
+
+                        <!-- Kontainer Isi yang Bisa Digeser -->
+                        <div class="doc-printable-content">
+                            <!-- KOP SURAT RESMI GMN -->
+                            <header class="pb-3 mb-5 border-b-[3px] border-black relative">
+                                <div class="flex items-center gap-4">
+                                    <!-- Logo Perisai Merah Gajah Putih GMN Vektor SVG -->
+                                    <div class="w-[78px] shrink-0 flex flex-col items-center text-center select-none">
+                                        <svg viewBox="0 0 180 175" class="w-[54px] h-auto" xmlns="http://www.w3.org/2000/svg">
+                                            <!-- Perisai Merah: Atas Datar, Bawah Melengkung -->
+                                            <path d="M22 10 H158 V88 C158 134 126 160 90 166 C54 160 22 134 22 88 Z" fill="#D7322D"/>
+                                            <!-- Siluet Kepala Gajah Putih Menghadap Kiri -->
+                                            <path d="M52 44 C52 34 62 28 76 28 H134 V44 C134 56 125 64 112 64 H95 C93 74 87 82 78 86 C86 84 96 86 102 93 C109 101 108 114 99 122 C90 129 76 128 68 120 C59 111 56 97 56 82 H42 V72 H55 C53 63 52 53 52 44 Z" fill="none" stroke="#FFFFFF" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                            <!-- Garis Telinga Horizontal Gajah -->
+                                            <path d="M98 44 H126" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round"/>
+                                            <!-- Ujung Belalai Melengkung ke Dalam -->
+                                            <path d="M84 106 C84 100 91 98 95 103 C99 108 95 116 88 117" fill="none" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round"/>
+                                            <!-- Mata Gajah Putih -->
+                                            <circle cx="74" cy="50" r="5" fill="#FFFFFF"/>
+                                        </svg>
+                                        <div class="font-brand font-black text-[18px] leading-none tracking-tight text-black mt-1">GMN</div>
+                                        <div class="font-brand font-semibold text-[6.5px] leading-tight text-slate-900 mt-0.5 whitespace-nowrap">Gajah Muda Nusantara</div>
+                                    </div>
+
+                                    <!-- Teks Identitas Sekretariat GMN -->
+                                    <div class="flex-1 text-left">
+                                        <div contenteditable="true" data-kop="organisasi" oninput="syncKopFromPage(this)" class="kop-organisasi font-brand font-extrabold text-[15px] tracking-wide uppercase text-black leading-tight">
+                                            GAJAH MUDA NUSANTARA (GMN)
+                                        </div>
+                                        <div contenteditable="true" data-kop="struktur" oninput="syncKopFromPage(this)" class="kop-struktur font-brand font-extrabold text-[13.5px] uppercase text-red-600 leading-snug mt-0.5">
+                                            DEWAN PIMPINAN DAERAH (DPD) GMN KOTA BOGOR
+                                        </div>
+                                        <div contenteditable="true" data-kop="alamat" oninput="syncKopFromPage(this)" class="kop-alamat text-[10.5px] text-slate-900 leading-[1.4] mt-1">
+                                            Alamat: Komplek Ruko Permata Yasmin, Jl. Brigjen Saptadji Hadiprawira No. 10–11, RT 23/RW 08, Cilendek Barat, Bogor Barat, Kota Bogor, Jawa Barat 16112
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="w-full border-b border-black mt-2.5"></div>
+                            </header>
+
+                            <!-- JUDUL SURAT -->
+                            <div class="text-center mb-4">
+                                <h2 class="font-brand font-extrabold text-[14.5px] uppercase tracking-wide underline underline-offset-4 text-black">
+                                    SURAT PERNYATAAN BERSEDIA MENJADI PENGURUS
+                                </h2>
+                                <p class="font-brand font-bold text-[12.5px] uppercase tracking-wide text-black mt-1">
+                                    GAJAH MUDA NUSANTARA (GMN)
+                                </p>
+                            </div>
+
+                            <!-- PEMBUKA & TABEL IDENTITAS -->
+                            <div class="text-[11.5px] leading-[1.5] text-black space-y-2.5">
+                                <p>Yang bertanda tangan di bawah ini:</p>
+
+                                <table class="w-full border-collapse text-[11.5px]">
+                                    <tbody>
+                                        <tr>
+                                            <td class="w-[185px] py-1 align-top">Nama Lengkap</td>
+                                            <td class="w-[14px] py-1 align-top">:</td>
+                                            <td class="py-1 align-top"><span class="fill-line val-nama"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1 align-top">Nomor Induk KTP (NIK)</td>
+                                            <td class="py-1 align-top">:</td>
+                                            <td class="py-1 align-top"><span class="fill-line val-nik"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1 align-top">Tempat / Tanggal Lahir</td>
+                                            <td class="py-1 align-top">:</td>
+                                            <td class="py-1 align-top"><span class="fill-line val-ttl"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1 align-top">Pekerjaan</td>
+                                            <td class="py-1 align-top">:</td>
+                                            <td class="py-1 align-top"><span class="fill-line val-pekerjaan"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1 align-top">Alamat (Berdasarkan KTP)</td>
+                                            <td class="py-1 align-top">:</td>
+                                            <td class="py-1 align-top"><span class="fill-line val-alamat-ktp"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1 align-top">Alamat (Tempat Tinggal)</td>
+                                            <td class="py-1 align-top">:</td>
+                                            <td class="py-1 align-top"><span class="fill-line val-alamat-domisili"></span></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+
+                                <!-- ISI PERNYATAAN PENGURUS GMN -->
+                                <p class="pt-0.5">Dengan penuh kesadaran dan tanggung jawab, menyatakan bahwa saya:</p>
+
+                                <ol class="list-decimal pl-5 space-y-1.5 text-justify">
+                                    <li>
+                                        Benar dan bersedia secara sukarela menjadi Pengurus <strong>GAJAH MUDA NUSANTARA (GMN)</strong> sesuai struktur kepengurusan yang ditetapkan pada tingkat <strong class="val-tingkat-gmn">Dewan Pimpinan Daerah (DPD) GMN Kota Bogor</strong>.
+                                    </li>
+                                    <li>
+                                        Berkomitmen penuh menjaga nama baik, marwah, serta melaksanakan Anggaran Dasar, Anggaran Rumah Tangga (AD/ART), dan program kerja <strong>Gajah Muda Nusantara</strong>.
+                                    </li>
+                                    <li>
+                                        Tidak sedang terlibat dalam organisasi terlarang maupun melakukan tindakan yang bertentangan dengan hukum dan kode etik organisasi.
+                                    </li>
+                                    <li>
+                                        Apabila pernyataan ini tidak benar atau di kemudian hari saya melanggar ketentuan organisasi, maka saya bersedia gugur/diberhentikan dari kepengurusan <strong>GAJAH MUDA NUSANTARA (GMN)</strong> serta bersedia mempertanggungjawabkannya sesuai peraturan perundang-undangan yang berlaku.
+                                    </li>
+                                </ol>
+
+                                <!-- PENUTUP -->
+                                <p class="text-justify pt-0.5">
+                                    Demikian surat pernyataan ini saya buat dengan sebenar-benarnya, dalam keadaan sadar, serta tanpa ada paksaan maupun tekanan dari pihak mana pun, untuk dapat dipergunakan sebagaimana mestinya.
+                                </p>
+
+                                <!-- AREA TANDA TANGAN & METERAI -->
+                                <div class="pt-3 flex justify-end">
+                                    <div class="w-[255px] text-[11.5px]">
+                                        <table class="w-full mb-1">
+                                            <tr>
+                                                <td class="w-[82px]">Dibuat di</td>
+                                                <td class="w-[10px]">:</td>
+                                                <td><span class="inline-fill w-full text-left val-kota">Kota Bogor</span></td>
+                                            </tr>
+                                            <tr>
+                                                <td class="pt-1">Pada tanggal</td>
+                                                <td class="pt-1">:</td>
+                                                <td class="pt-1"><span class="inline-fill w-full text-left val-tanggal"></span></td>
+                                            </tr>
+                                        </table>
+
+                                        <p class="mt-1.5 text-center font-medium">Yang membuat pernyataan,</p>
+
+                                        <!-- Kotak Meterai Rp10.000 -->
+                                        <div class="my-2.5 flex items-center justify-center">
+                                            <div class="w-[84px] h-[50px] border border-dashed border-slate-500 flex flex-col items-center justify-center text-[8.5px] text-slate-600 leading-tight text-center px-1">
+                                                <span>Meterai</span>
+                                                <span class="font-bold">Rp10.000</span>
+                                                <span class="text-[7px]">(Tanda Tangan)</span>
+                                            </div>
+                                        </div>
+
+                                        <div class="text-center mt-1.5">
+                                            <div class="border-b border-black pb-0.5 font-bold uppercase min-h-[1.25rem] val-nama-ttd"></div>
+                                            <div class="text-[10.5px] text-slate-700 mt-0.5">( Nama Lengkap &amp; Tanda Tangan )</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+
+                    <!-- ===============================================================
+                         DOKUMEN 4: SURAT PERNYATAAN BERSEDIA MENJADI ANGGOTA GMN
+                         =============================================================== -->
+                    <article id="doc-anggota-gmn" class="a4-page hidden mt-6">
+                        <!-- Garis Bantu Kalibrasi (Otomatis hilang saat print / export PDF) -->
+                        <div class="calibration-guides" aria-hidden="true">
+                            <div class="guide-margin-10" title="Batas Aman Printer 10mm"></div>
+                            <div class="guide-margin-16" title="Batas Margin Standar"></div>
+                            <div class="guide-center-v" title="Garis Tengah Vertikal"></div>
+                            <div class="guide-center-h" title="Garis Tengah Horizontal"></div>
+                        </div>
+
+                        <!-- Kontainer Isi yang Bisa Digeser -->
+                        <div class="doc-printable-content">
+                            <!-- KOP SURAT RESMI GMN -->
+                            <header class="pb-3 mb-6 border-b-[3px] border-black relative">
+                                <div class="flex items-center gap-4">
+                                    <!-- Logo Perisai Merah Gajah Putih GMN Vektor SVG -->
+                                    <div class="w-[78px] shrink-0 flex flex-col items-center text-center select-none">
+                                        <svg viewBox="0 0 180 175" class="w-[54px] h-auto" xmlns="http://www.w3.org/2000/svg">
+                                            <path d="M22 10 H158 V88 C158 134 126 160 90 166 C54 160 22 134 22 88 Z" fill="#D7322D"/>
+                                            <path d="M52 44 C52 34 62 28 76 28 H134 V44 C134 56 125 64 112 64 H95 C93 74 87 82 78 86 C86 84 96 86 102 93 C109 101 108 114 99 122 C90 129 76 128 68 120 C59 111 56 97 56 82 H42 V72 H55 C53 63 52 53 52 44 Z" fill="none" stroke="#FFFFFF" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                            <path d="M98 44 H126" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round"/>
+                                            <path d="M84 106 C84 100 91 98 95 103 C99 108 95 116 88 117" fill="none" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round"/>
+                                            <circle cx="74" cy="50" r="5" fill="#FFFFFF"/>
+                                        </svg>
+                                        <div class="font-brand font-black text-[18px] leading-none tracking-tight text-black mt-1">GMN</div>
+                                        <div class="font-brand font-semibold text-[6.5px] leading-tight text-slate-900 mt-0.5 whitespace-nowrap">Gajah Muda Nusantara</div>
+                                    </div>
+
+                                    <!-- Teks Identitas Sekretariat GMN -->
+                                    <div class="flex-1 text-left">
+                                        <div contenteditable="true" data-kop="organisasi" oninput="syncKopFromPage(this)" class="kop-organisasi font-brand font-extrabold text-[15px] tracking-wide uppercase text-black leading-tight">
+                                            GAJAH MUDA NUSANTARA (GMN)
+                                        </div>
+                                        <div contenteditable="true" data-kop="struktur" oninput="syncKopFromPage(this)" class="kop-struktur font-brand font-extrabold text-[13.5px] uppercase text-red-600 leading-snug mt-0.5">
+                                            DEWAN PIMPINAN DAERAH (DPD) GMN KOTA BOGOR
+                                        </div>
+                                        <div contenteditable="true" data-kop="alamat" oninput="syncKopFromPage(this)" class="kop-alamat text-[10.5px] text-slate-900 leading-[1.4] mt-1">
+                                            Alamat: Komplek Ruko Permata Yasmin, Jl. Brigjen Saptadji Hadiprawira No. 10–11, RT 23/RW 08, Cilendek Barat, Bogor Barat, Kota Bogor, Jawa Barat 16112
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="w-full border-b border-black mt-2.5"></div>
+                            </header>
+
+                            <!-- JUDUL SURAT -->
+                            <div class="text-center mb-5">
+                                <h2 class="font-brand font-extrabold text-[14.5px] uppercase tracking-wide underline underline-offset-4 text-black">
+                                    SURAT PERNYATAAN BERSEDIA MENJADI ANGGOTA
+                                </h2>
+                                <p class="font-brand font-bold text-[12.5px] uppercase tracking-wide text-black mt-1">
+                                    GAJAH MUDA NUSANTARA (GMN)
+                                </p>
+                            </div>
+
+                            <!-- PEMBUKA & TABEL IDENTITAS -->
+                            <div class="text-[12px] leading-[1.55] text-black space-y-3">
+                                <p>Yang bertanda tangan di bawah ini:</p>
+
+                                <table class="w-full border-collapse text-[12px]">
+                                    <tbody>
+                                        <tr>
+                                            <td class="w-[185px] py-1.5 align-top">Nama Lengkap</td>
+                                            <td class="w-[14px] py-1.5 align-top">:</td>
+                                            <td class="py-1.5 align-top"><span class="fill-line val-nama"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1.5 align-top">Nomor Induk KTP (NIK)</td>
+                                            <td class="py-1.5 align-top">:</td>
+                                            <td class="py-1.5 align-top"><span class="fill-line val-nik"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1.5 align-top">Tempat / Tanggal Lahir</td>
+                                            <td class="py-1.5 align-top">:</td>
+                                            <td class="py-1.5 align-top"><span class="fill-line val-ttl"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1.5 align-top">Pekerjaan</td>
+                                            <td class="py-1.5 align-top">:</td>
+                                            <td class="py-1.5 align-top"><span class="fill-line val-pekerjaan"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1.5 align-top">Alamat (Berdasarkan KTP)</td>
+                                            <td class="py-1.5 align-top">:</td>
+                                            <td class="py-1.5 align-top"><span class="fill-line val-alamat-ktp"></span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1.5 align-top">Alamat (Tempat Tinggal)</td>
+                                            <td class="py-1.5 align-top">:</td>
+                                            <td class="py-1.5 align-top"><span class="fill-line val-alamat-domisili"></span></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+
+                                <!-- ISI PERNYATAAN ANGGOTA GMN -->
+                                <p class="pt-1">Dengan penuh kesadaran dan tanggung jawab, menyatakan bahwa saya:</p>
+
+                                <ol class="list-decimal pl-5 space-y-2 text-justify">
+                                    <li>
+                                        Benar dan bersedia bergabung menjadi Anggota <strong>GAJAH MUDA NUSANTARA (GMN)</strong> dengan penuh kesadaran dan tanggung jawab.
+                                    </li>
+                                    <li>
+                                        Bersedia mematuhi Anggaran Dasar, Anggaran Rumah Tangga (AD/ART), peraturan organisasi, serta berpartisipasi aktif dalam kegiatan kepemudaan dan sosial kemasyarakatan <strong>Gajah Muda Nusantara</strong>.
+                                    </li>
+                                    <li>
+                                        Menjaga integritas, solidaritas, serta tidak menyalahgunakan atribut maupun nama organisasi untuk kepentingan pribadi yang melanggar hukum.
+                                    </li>
+                                </ol>
+
+                                <p class="text-justify pt-1">
+                                    Demikian surat pernyataan ini saya buat dengan sebenar-benarnya dan dalam keadaan sadar, tanpa ada paksaan maupun tekanan dari pihak mana pun, untuk dipergunakan sebagaimana mestinya.
+                                </p>
+
+                                <!-- AREA TANDA TANGAN ANGGOTA GMN -->
+                                <div class="pt-4 flex justify-end">
+                                    <div class="w-[255px] text-[12px]">
+                                        <table class="w-full mb-1">
+                                            <tr>
+                                                <td class="w-[84px]">Dibuat di</td>
+                                                <td class="w-[10px]">:</td>
+                                                <td><span class="inline-fill w-full text-left val-kota">Kota Bogor</span></td>
+                                            </tr>
+                                            <tr>
+                                                <td class="pt-1">Pada tanggal</td>
+                                                <td class="pt-1">:</td>
+                                                <td class="pt-1"><span class="inline-fill w-full text-left val-tanggal"></span></td>
+                                            </tr>
+                                        </table>
+
+                                        <p class="mt-2.5 text-center font-medium">Yang menyatakan,</p>
+
+                                        <!-- Kotak Meterai Opsional (Hidden secara default, aktif lewat checkbox) -->
+                                        <div id="meteraiBoxAnggotaGmn" class="hidden my-3 flex items-center justify-center">
+                                            <div class="w-[84px] h-[50px] border border-dashed border-slate-500 flex flex-col items-center justify-center text-[8.5px] text-slate-600 leading-tight text-center px-1">
+                                                <span>Meterai</span>
+                                                <span class="font-bold">Rp10.000</span>
+                                                <span class="text-[7px]">(Tanda Tangan)</span>
+                                            </div>
+                                        </div>
+
+                                        <div id="spacerAnggotaGmn" class="h-[64px]"></div>
+
+                                        <div class="text-center">
+                                            <div class="border-b border-black pb-0.5 font-bold uppercase min-h-[1.3rem] val-nama-ttd"></div>
+                                            <div class="text-[11px] text-slate-700 mt-0.5">( Nama Lengkap &amp; Tanda Tangan )</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- NOTIFIKASI STATUS (TOAST) -->
+    <div id="toastBox" class="no-print fixed bottom-5 right-5 z-50 hidden bg-slate-900 text-white text-xs font-medium px-4 py-3 rounded-xl shadow-lg flex items-center gap-2">
+        <i data-lucide="info" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+        <span id="toastMessage">Memproses dokumen...</span>
+    </div>
+
+    <!-- =====================================================================
+         JAVASCRIPT LENGKAP, BERSIH & TANPA ERROR
+         ===================================================================== -->
+    <script>
+        // State Global Aplikasi
+        let currentDocType = 'pengurus'; // 'pengurus' | 'anggota' | 'pengurus_gmn' | 'anggota_gmn'
+        let isBlankMode = false;
+        let isDragEnabled = true;
+        let areGuidesVisible = true;
+        let calOffsetX = 0; // mm
+        let calOffsetY = 0; // mm
+        let calScale = 1;   // 0.90 - 1.05
+        let previewZoom = 1;
+
+        const DEFAULT_KOP_ORGANISASI_PSI = 'PARTAI SOLIDARITAS INDONESIA (PSI)';
+        const DEFAULT_KOP_STRUKTUR_PSI = 'DPD PSI KOTA BOGOR';
+
+        const DEFAULT_KOP_ORGANISASI_GMN = 'GAJAH MUDA NUSANTARA (GMN)';
+        const DEFAULT_KOP_STRUKTUR_GMN = 'DEWAN PIMPINAN DAERAH (DPD) GMN KOTA BOGOR';
+
+        const DEFAULT_KOP_ALAMAT = 'Alamat: Komplek Ruko Permata Yasmin, Jl. Brigjen Saptadji Hadiprawira No. 10–11, RT 23/RW 08, Cilendek Barat, Bogor Barat, Kota Bogor, Jawa Barat 16112';
+
+        // Inisialisasi saat halaman siap
+        document.addEventListener('DOMContentLoaded', () => {
+            if (typeof lucide !== 'undefined') {
+                lucide.createIcons();
+            }
+            updateKopFromInput();
+            updateDocumentData();
+            setupContentDragging();
+
+            if (window.innerWidth < 1024) {
+                fitToScreenWidth();
+            }
+        });
+
+        // 1. Ganti Tab Dokumen (Pengurus PSI, Anggota PSI, Pengurus GMN, Anggota GMN)
+        function switchDocument(type) {
+            const prevIsGmn = currentDocType.endsWith('_gmn');
+            const nextIsGmn = type.endsWith('_gmn');
+            currentDocType = type;
+
+            const docsMap = {
+                pengurus: document.getElementById('doc-pengurus'),
+                anggota: document.getElementById('doc-anggota'),
+                pengurus_gmn: document.getElementById('doc-pengurus-gmn'),
+                anggota_gmn: document.getElementById('doc-anggota-gmn')
+            };
+
+            const tabsMap = {
+                pengurus: document.getElementById('tabBtnPengurus'),
+                anggota: document.getElementById('tabBtnAnggota'),
+                pengurus_gmn: document.getElementById('tabBtnPengurusGmn'),
+                anggota_gmn: document.getElementById('tabBtnAnggotaGmn')
+            };
+
+            const labelsMap = {
+                pengurus: 'Pratinjau: Surat Pernyataan Pengurus PSI',
+                anggota: 'Pratinjau: Surat Pernyataan Anggota PSI',
+                pengurus_gmn: 'Pratinjau: Surat Pernyataan Pengurus GMN',
+                anggota_gmn: 'Pratinjau: Surat Pernyataan Anggota GMN'
+            };
+
+            // Tampilkan dokumen aktif & sembunyikan lainnya
+            Object.entries(docsMap).forEach(([key, el]) => {
+                if (key === type) {
+                    el.classList.remove('hidden', 'mt-6');
+                } else {
+                    el.classList.add('hidden');
+                }
+            });
+
+            // Perbarui style tombol tab
+            Object.entries(tabsMap).forEach(([key, btn]) => {
+                btn.className = key === type
+                    ? 'py-2 px-2.5 rounded-lg text-xs font-bold bg-red-600 text-white shadow-xs transition cursor-pointer'
+                    : 'py-2 px-2.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer';
+            });
+
+            // Tampilkan/sembunyikan kontrol khusus di sidebar
+            document.getElementById('boxTingkatPengurus').style.display = (type === 'pengurus') ? 'block' : 'none';
+            document.getElementById('boxTingkatPengurusGmn').classList.toggle('hidden', type !== 'pengurus_gmn');
+            document.getElementById('boxMeteraiAnggotaGmn').classList.toggle('hidden', type !== 'anggota_gmn');
+            document.getElementById('activeDocLabel').textContent = labelsMap[type];
+
+            // Otomatis sesuaikan kop surat saat berpindah antara PSI <-> GMN
+            if (!prevIsGmn && nextIsGmn) {
+                document.getElementById('in_kop_organisasi').value = DEFAULT_KOP_ORGANISASI_GMN;
+                document.getElementById('in_kop_struktur').value = DEFAULT_KOP_STRUKTUR_GMN;
+                updateKopFromInput();
+            } else if (prevIsGmn && !nextIsGmn) {
+                document.getElementById('in_kop_organisasi').value = DEFAULT_KOP_ORGANISASI_PSI;
+                document.getElementById('in_kop_struktur').value = DEFAULT_KOP_STRUKTUR_PSI;
+                updateKopFromInput();
+            }
+        }
+
+        // 2. Sinkronisasi Kop Surat (Dua Arah: Sidebar <-> Kertas A4)
+        function updateKopFromInput() {
+            const organisasi = document.getElementById('in_kop_organisasi').value;
+            const struktur = document.getElementById('in_kop_struktur').value;
+            const alamat = document.getElementById('in_kop_alamat').value;
+
+            document.querySelectorAll('.kop-organisasi').forEach(el => {
+                if (document.activeElement !== el) el.textContent = organisasi;
+            });
+            document.querySelectorAll('.kop-struktur').forEach(el => {
+                if (document.activeElement !== el) el.textContent = struktur;
+            });
+            document.querySelectorAll('.kop-alamat').forEach(el => {
+                if (document.activeElement !== el) el.textContent = alamat;
+            });
+        }
+
+        function syncKopFromPage(el) {
+            const field = el.getAttribute('data-kop');
+            const text = el.textContent;
+            if (field === 'organisasi') {
+                document.getElementById('in_kop_organisasi').value = text;
+                document.querySelectorAll('.kop-organisasi').forEach(node => {
+                    if (node !== el) node.textContent = text;
+                });
+            } else if (field === 'struktur') {
+                document.getElementById('in_kop_struktur').value = text;
+                document.querySelectorAll('.kop-struktur').forEach(node => {
+                    if (node !== el) node.textContent = text;
+                });
+            } else if (field === 'alamat') {
+                document.getElementById('in_kop_alamat').value = text;
+                document.querySelectorAll('.kop-alamat').forEach(node => {
+                    if (node !== el) node.textContent = text;
+                });
+            }
+        }
+
+        function resetKopDefault() {
+            document.getElementById('in_kop_organisasi').value = DEFAULT_KOP_ORGANISASI_PSI;
+            document.getElementById('in_kop_struktur').value = DEFAULT_KOP_STRUKTUR_PSI;
+            document.getElementById('in_kop_alamat').value = DEFAULT_KOP_ALAMAT;
+            updateKopFromInput();
+            showToast('Kop surat dikembalikan ke DPD PSI Kota Bogor.');
+        }
+
+        function resetKopGmnDefault() {
+            document.getElementById('in_kop_organisasi').value = DEFAULT_KOP_ORGANISASI_GMN;
+            document.getElementById('in_kop_struktur').value = DEFAULT_KOP_STRUKTUR_GMN;
+            document.getElementById('in_kop_alamat').value = DEFAULT_KOP_ALAMAT;
+            updateKopFromInput();
+            showToast('Kop surat dikembalikan ke DPD GMN Kota Bogor.');
+        }
+
+        function toggleGmnMemberMeterai() {
+            const showMeterai = document.getElementById('toggleMeteraiGmn').checked;
+            document.getElementById('meteraiBoxAnggotaGmn').classList.toggle('hidden', !showMeterai);
+            document.getElementById('spacerAnggotaGmn').classList.toggle('hidden', showMeterai);
+        }
+
+        // 3. Sinkronisasi Data Identitas Pemohon ke Kertas A4
+        function updateDocumentData() {
+            const tingkat = document.getElementById('in_tingkat').value;
+            const tingkatGmn = document.getElementById('in_tingkat_gmn').value;
+            const nama = document.getElementById('in_nama').value.trim();
+            const nik = document.getElementById('in_nik').value.trim();
+            const ttl = document.getElementById('in_ttl').value.trim();
+            const pekerjaan = document.getElementById('in_pekerjaan').value.trim();
+            const alamatKtp = document.getElementById('in_alamat_ktp').value.trim();
+            const alamatDomisili = document.getElementById('in_alamat_domisili').value.trim();
+            const kota = document.getElementById('in_kota').value.trim();
+            const tanggal = document.getElementById('in_tanggal').value.trim();
+
+            document.querySelectorAll('.val-tingkat').forEach(el => {
+                el.textContent = tingkat;
+            });
+
+            document.querySelectorAll('.val-tingkat-gmn').forEach(el => {
+                el.textContent = tingkatGmn;
+            });
+            document.querySelectorAll('.kop-alamat').forEach(el => {
+                if (document.activeElement !== el) el.textContent = alamat;
+            });
+        }
+
+        function syncKopFromPage(el) {
+            const field = el.getAttribute('data-kop');
+            const text = el.textContent;
+            if (field === 'struktur') {
+                document.getElementById('in_kop_struktur').value = text;
+                document.querySelectorAll('.kop-struktur').forEach(node => {
+                    if (node !== el) node.textContent = text;
+                });
+            } else if (field === 'alamat') {
+                document.getElementById('in_kop_alamat').value = text;
+                document.querySelectorAll('.kop-alamat').forEach(node => {
+                    if (node !== el) node.textContent = text;
+                });
+            }
+        }
+
+        function resetKopDefault() {
+            document.getElementById('in_kop_struktur').value = DEFAULT_KOP_STRUKTUR;
+            document.getElementById('in_kop_alamat').value = DEFAULT_KOP_ALAMAT;
+            updateKopFromInput();
+            showToast('Kop surat dikembalikan ke DPD PSI Kota Bogor.');
+        }
+
+        // 3. Sinkronisasi Data Identitas Pemohon ke Kertas A4
+        function updateDocumentData() {
+            const tingkat = document.getElementById('in_tingkat').value;
+            const nama = document.getElementById('in_nama').value.trim();
+            const nik = document.getElementById('in_nik').value.trim();
+            const ttl = document.getElementById('in_ttl').value.trim();
+            const pekerjaan = document.getElementById('in_pekerjaan').value.trim();
+            const alamatKtp = document.getElementById('in_alamat_ktp').value.trim();
+            const alamatDomisili = document.getElementById('in_alamat_domisili').value.trim();
+            const kota = document.getElementById('in_kota').value.trim();
+            const tanggal = document.getElementById('in_tanggal').value.trim();
+
+            document.querySelectorAll('.val-tingkat').forEach(el => {
+                el.textContent = tingkat;
+            });
+
+            setFieldText('.val-nama', nama);
+            setFieldText('.val-nik', nik);
+            setFieldText('.val-ttl', ttl);
+            setFieldText('.val-pekerjaan', pekerjaan);
+            setFieldText('.val-alamat-ktp', alamatKtp);
+            setFieldText('.val-alamat-domisili', alamatDomisili);
+            setInlineText('.val-kota', kota);
+            setInlineText('.val-tanggal', tanggal);
+
+            document.querySelectorAll('.val-nama-ttd').forEach(el => {
+                if (isBlankMode) {
+                    el.textContent = '';
+                } else {
+                    el.textContent = nama || '';
+                }
+            });
+        }
+
+        function setFieldText(selector, value) {
+            document.querySelectorAll(selector).forEach(el => {
+                if (isBlankMode) {
+                    el.textContent = '';
+                    el.classList.add('is-blank');
+                } else {
+                    el.textContent = value;
+                    el.classList.remove('is-blank');
+                }
+            });
+        }
+
+        function setInlineText(selector, value) {
+            document.querySelectorAll(selector).forEach(el => {
+                if (isBlankMode) {
+                    el.textContent = '';
+                    el.classList.add('is-blank');
+                } else {
+                    el.textContent = value;
+                    el.classList.remove('is-blank');
+                }
+            });
+        }
+
+        function toggleBlankState() {
+            isBlankMode = document.getElementById('toggleBlankMode').checked;
+            const formGroup = document.getElementById('identityFormGroup');
+            if (isBlankMode) {
+                formGroup.classList.add('opacity-50');
+                showToast('Mode Blanko Kosong aktif: siap cetak untuk tulis tangan.');
+            } else {
+                formGroup.classList.remove('opacity-50');
+                showToast('Mode Pengisian Otomatis aktif.');
+            }
+            updateDocumentData();
+        }
+
+        function copyKtpToDomisili() {
+            const ktpVal = document.getElementById('in_alamat_ktp').value;
+            document.getElementById('in_alamat_domisili').value = ktpVal;
+            updateDocumentData();
+        }
+
+        function clearIdentityFields() {
+            ['in_nama', 'in_nik', 'in_ttl', 'in_pekerjaan', 'in_alamat_ktp', 'in_alamat_domisili', 'in_tanggal'].forEach(id => {
+                document.getElementById(id).value = '';
+            });
+            updateDocumentData();
+            showToast('Kolom identitas pemohon dikosongkan.');
+        }
+
+        // 4. Kalibrasi Preview Print (Tarik/Geser Isi Surat & Zoom Layar)
+        function toggleDragCalibration() {
+            isDragEnabled = !isDragEnabled;
+            const stage = document.getElementById('previewStage');
+            const btn = document.getElementById('btnToggleDrag');
+            const hint = document.getElementById('dragInstructionText');
+
+            if (isDragEnabled) {
+                stage.classList.add('drag-enabled');
+                btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-red-600 text-white shadow-xs transition cursor-pointer';
+                btn.innerHTML = '<i data-lucide="move" class="w-3.5 h-3.5"></i><span>Mode Tarik/Geser Isi: AKTIF</span>';
+                hint.innerHTML = '💡 <strong>Klik &amp; tarik (drag)</strong> langsung teks di atas kertas A4 untuk menggeser posisi cetak agar presisi dengan printer Anda.';
+            } else {
+                stage.classList.remove('drag-enabled');
+                btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer';
+                btn.innerHTML = '<i data-lucide="lock" class="w-3.5 h-3.5"></i><span>Mode Tarik/Geser Isi: TERKUNCI</span>';
+                hint.innerHTML = '🔒 Posisi isi surat dikunci agar tidak bergeser tidak sengaja saat mengedit teks.';
+            }
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function toggleGuides() {
+            areGuidesVisible = !areGuidesVisible;
+            const btn = document.getElementById('btnToggleGuides');
+            document.querySelectorAll('.calibration-guides').forEach(g => {
+                g.style.display = areGuidesVisible ? 'block' : 'none';
+            });
+            btn.className = areGuidesVisible
+                ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition cursor-pointer'
+                : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200 transition cursor-pointer';
+        }
+
+        function applyCalibration(xMm, yMm, scaleVal) {
+            if (xMm !== null && !Number.isNaN(xMm)) {
+                calOffsetX = Math.max(-25, Math.min(25, Math.round(xMm * 2) / 2));
+            }
+            if (yMm !== null && !Number.isNaN(yMm)) {
+                calOffsetY = Math.max(-25, Math.min(25, Math.round(yMm * 2) / 2));
+            }
+            if (scaleVal !== null && !Number.isNaN(scaleVal)) {
+                calScale = Math.max(0.90, Math.min(1.05, scaleVal));
+            }
+
+            document.documentElement.style.setProperty('--print-offset-x', `${calOffsetX}mm`);
+            document.documentElement.style.setProperty('--print-offset-y', `${calOffsetY}mm`);
+            document.documentElement.style.setProperty('--print-scale', calScale);
+
+            document.getElementById('sliderOffsetX').value = calOffsetX;
+            document.getElementById('sliderOffsetY').value = calOffsetY;
+            document.getElementById('sliderPrintScale').value = Math.round(calScale * 100);
+
+            document.getElementById('valOffsetX').textContent = `${calOffsetX.toFixed(1)} mm`;
+            document.getElementById('valOffsetY').textContent = `${calOffsetY.toFixed(1)} mm`;
+            document.getElementById('valPrintScale').textContent = `${Math.round(calScale * 100)}%`;
+        }
+
+        function nudgeCalibration(dx, dy) {
+            applyCalibration(calOffsetX + dx, calOffsetY + dy, null);
+        }
+
+        function resetCalibration() {
+            applyCalibration(0, 0, 1);
+            showToast('Posisi cetak dikembalikan ke tengah standar (0.0 mm, 100%).');
+        }
+
+        function changePreviewZoom(delta) {
+            previewZoom = Math.max(0.45, Math.min(1.4, Math.round((previewZoom + delta) * 100) / 100));
+            document.documentElement.style.setProperty('--preview-zoom', previewZoom);
+            document.getElementById('zoomPercentText').textContent = `${Math.round(previewZoom * 100)}%`;
+        }
+
+        function fitToScreenWidth() {
+            const stage = document.getElementById('previewStage');
+            const usableWidth = stage.clientWidth - 36;
+            const a4PixelWidth = 794; // 210mm pada 96dpi
+            const ratio = Math.min(1, Math.max(0.45, Math.floor((usableWidth / a4PixelWidth) * 100) / 100));
+            previewZoom = ratio;
+            document.documentElement.style.setProperty('--preview-zoom', previewZoom);
+            document.getElementById('zoomPercentText').textContent = `${Math.round(previewZoom * 100)}%`;
+        }
+
+        // Logika Drag & Drop Mouse / Touch pada Isi Surat
+        function setupContentDragging() {
+            const stage = document.getElementById('previewStage');
+            let dragging = false;
+            let startX = 0;
+            let startY = 0;
+            let baseOffsetX = 0;
+            let baseOffsetY = 0;
+            const pxToMm = 25.4 / 96;
+
+            function handleStart(e) {
+                if (!isDragEnabled) return;
+                // Abaikan jika user sedang mengetik di kop surat yang editable
+                if (e.target && e.target.closest('[contenteditable="true"]')) return;
+
+                const contentArea = e.target.closest('.doc-printable-content');
+                if (!contentArea) return;
+
+                const pt = e.touches ? e.touches[0] : e;
+                dragging = true;
+                startX = pt.clientX;
+                startY = pt.clientY;
+                baseOffsetX = calOffsetX;
+                baseOffsetY = calOffsetY;
+            }
+
+            function handleMove(e) {
+                if (!dragging) return;
+                if (e.cancelable) e.preventDefault();
+
+                const pt = e.touches ? e.touches[0] : e;
+                const dxPx = pt.clientX - startX;
+                const dyPx = pt.clientY - startY;
+
+                const dxMm = (dxPx / previewZoom) * pxToMm;
+                const dyMm = (dyPx / previewZoom) * pxToMm;
+
+                applyCalibration(baseOffsetX + dxMm, baseOffsetY + dyMm, null);
+            }
+
+            function handleEnd() {
+                dragging = false;
+            }
+
+            stage.addEventListener('mousedown', handleStart);
+            window.addEventListener('mousemove', handleMove);
+            window.addEventListener('mouseup', handleEnd);
+
+            stage.addEventListener('touchstart', handleStart, { passive: false });
+            window.addEventListener('touchmove', handleMove, { passive: false });
+            window.addEventListener('touchend', handleEnd);
+        }
+
+        // 5. Ekspor Langsung Save as PDF A4 (Bersih dari Garis Bantu & Zoom Layar)
+        async function exportToPDF() {
+            const sourceMap = {
+                pengurus: 'doc-pengurus',
+                anggota: 'doc-anggota',
+                pengurus_gmn: 'doc-pengurus-gmn',
+                anggota_gmn: 'doc-anggota-gmn'
+            };
+            const filePrefixMap = {
+                pengurus: 'Surat_Pernyataan_Pengurus_PSI',
+                anggota: 'Surat_Pernyataan_Anggota_PSI',
+                pengurus_gmn: 'Surat_Pernyataan_Pengurus_GMN',
+                anggota_gmn: 'Surat_Pernyataan_Anggota_GMN'
+            };
+
+            const sourceId = sourceMap[currentDocType] || 'doc-pengurus';
+            const sourceEl = document.getElementById(sourceId);
+            const btnSave = document.getElementById('btnSavePdf');
+
+            if (typeof html2pdf === 'undefined') {
+                showToast('Membuka dialog Simpan PDF browser...');
+                printActiveDoc();
+                return;
+            }
+
+            // Nama file otomatis yang rapi
+            const rawNama = document.getElementById('in_nama').value.trim();
+            const cleanNama = (!isBlankMode && rawNama)
+                ? '_' + rawNama.replace(/[^a-zA-Z0-9\s]/g, '').trim().replace(/\s+/g, '_')
+                : '_Blanko';
+            const prefix = filePrefixMap[currentDocType] || 'Surat_Pernyataan_PSI';
+            const fileName = `${prefix}${cleanNama}.pdf`;
+
+            btnSave.disabled = true;
+            btnSave.classList.add('opacity-70');
+            showToast(`Menyimpan ${fileName}...`);
+
+            // Buat salinan (clone) bersih pada skala 100% agar tidak terpengaruh zoom layar
+            const clone = sourceEl.cloneNode(true);
+            clone.classList.remove('hidden', 'mt-6');
+            clone.style.margin = '0';
+            clone.style.boxShadow = 'none';
+            clone.style.outline = 'none';
+
+            // Hapus garis bantu kalibrasi pada salinan PDF
+            const guides = clone.querySelector('.calibration-guides');
+            if (guides) guides.remove();
+
+            // Terapkan kalibrasi posisi X, Y, dan Skala secara eksplisit ke salinan PDF
+            const printable = clone.querySelector('.doc-printable-content');
+            if (printable) {
+                printable.style.transform = `translate(${calOffsetX}mm, ${calOffsetY}mm) scale(${calScale})`;
+                printable.style.transformOrigin = 'top center';
+            }
+
+            // Wadah tersembunyi di luar viewport untuk rendering bersih
+            const offscreenHost = document.createElement('div');
+            offscreenHost.style.position = 'fixed';
+            offscreenHost.style.left = '-10000px';
+            offscreenHost.style.top = '0';
+            offscreenHost.style.width = '210mm';
+            offscreenHost.style.background = '#ffffff';
+            offscreenHost.appendChild(clone);
+            document.body.appendChild(offscreenHost);
+
+            const pdfOptions = {
+                margin: 0,
+                filename: fileName,
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: {
+                    scale: 2,
+                    useCORS: true,
+                    letterRendering: true,
+                    scrollX: 0,
+                    scrollY: 0
+                },
+                jsPDF: {
+                    unit: 'mm',
+                    format: 'a4',
+                    orientation: 'portrait'
+                }
+            };
+
+            try {
+                await html2pdf().set(pdfOptions).from(clone).save();
+                showToast(`Berhasil mengunduh ${fileName}`);
+            } catch (error) {
+                console.error('Export PDF error:', error);
+                showToast('Mengalihkan ke dialog Save as PDF browser...');
+                printActiveDoc();
+            } finally {
+                document.body.removeChild(offscreenHost);
+                btnSave.disabled = false;
+                btnSave.classList.remove('opacity-70');
+            }
+        }
+
+        // 6. Cetak ke Printer Fisik
+        function printActiveDoc() {
+            const allDocs = [
+                document.getElementById('doc-pengurus'),
+                document.getElementById('doc-anggota'),
+                document.getElementById('doc-pengurus-gmn'),
+                document.getElementById('doc-anggota-gmn')
+            ];
+            const activeMap = {
+                pengurus: 'doc-pengurus',
+                anggota: 'doc-anggota',
+                pengurus_gmn: 'doc-pengurus-gmn',
+                anggota_gmn: 'doc-anggota-gmn'
+            };
+            const activeId = activeMap[currentDocType];
+
+            allDocs.forEach(doc => {
+                doc.classList.remove('hidden-on-print', 'force-show-print');
+                if (doc.id !== activeId) {
+                    doc.classList.add('hidden-on-print');
+                }
+            });
+
+            window.print();
+        }
+
+        function printAllDocs() {
+            const isGmnGroup = currentDocType.endsWith('_gmn');
+            const targetIds = isGmnGroup
+                ? ['doc-pengurus-gmn', 'doc-anggota-gmn']
+                : ['doc-pengurus', 'doc-anggota'];
+
+            const allDocs = [
+                document.getElementById('doc-pengurus'),
+                document.getElementById('doc-anggota'),
+                document.getElementById('doc-pengurus-gmn'),
+                document.getElementById('doc-anggota-gmn')
+            ];
+
+            allDocs.forEach(doc => {
+                doc.classList.remove('hidden-on-print', 'force-show-print');
+                if (targetIds.includes(doc.id)) {
+                    doc.classList.add('force-show-print');
+                } else {
+                    doc.classList.add('hidden-on-print');
+                }
+            });
+
+            window.print();
+
+            setTimeout(() => {
+                allDocs.forEach(doc => {
+                    doc.classList.remove('hidden-on-print', 'force-show-print');
+                });
+                switchDocument(currentDocType);
+            }, 500);
+        }
+
+        // Utilitas Toast Notifikasi
+        let toastTimeout = null;
+        function showToast(msg) {
+            const box = document.getElementById('toastBox');
+            const text = document.getElementById('toastMessage');
+            text.textContent = msg;
+            box.classList.remove('hidden');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                box.classList.add('hidden');
+            }, 3200);
+        }
+    </script>
+</body>
+</html>
